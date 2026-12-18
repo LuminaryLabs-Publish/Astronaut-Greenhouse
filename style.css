@@ -49,3 +49,10 @@ h1{font-size:clamp(2rem,4.8vw,4.25rem);font-weight:740;line-height:.97;letter-sp
 #menu-screen[data-scene="orbit"][data-orbit-entry="ready"]:not([data-dive]) #orbit-disc-start{display:block;position:absolute;right:calc(clamp(-3vw,1.5vw,34px) + min(7.85vw,12.85dvh));top:50%;transform:translateY(-50%);width:min(50.3vw,82.3dvh);aspect-ratio:1;border-radius:50%;border:0;padding:0;background:transparent;cursor:pointer;pointer-events:auto}
 #orbit-disc-start:focus-visible{outline:2px solid #ffce9c;outline-offset:5px}
 @media(max-aspect-ratio:19/20){#menu-screen[data-scene="orbit"][data-orbit-entry="ready"]:not([data-dive]) #orbit-disc-start{right:50%;top:calc(clamp(-50px,1.4dvh,30px) + min(13.65vw,7.24dvh));transform:translateX(50%);width:min(87.8vw,46.6dvh)}}
+
+#jump-touch{display:none}
+@media(pointer:coarse){
+ #jump-touch{display:block;position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:66px;height:54px;border:1px solid #c7daa8;border-radius:16px;color:#f9eed9;background:#253029d9;font:650 16px system-ui;touch-action:none}
+ #jump-touch:active{background:#496455}
+ #menu-screen:not([hidden])~#jump-touch{display:none}
+}

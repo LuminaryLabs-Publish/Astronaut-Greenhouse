@@ -1,33 +1,14 @@
 [
   {
     "id": "astronaut",
-    "sha256": "2597174e1a8fc61093c3c56121ceabeda694d56bc2d06fef7ea198ca8285090c",
-    "original_source": "Shot-01.blend",
-    "source_sha256": "aa994c2dc566ac1d67b0f050bb703927a7758e916bfd2c5c684f48764d743ed5",
+    "sha256": "59a26985cacd56b4bda80657dc15ad3d1b6fda6b71b46c658468bb7ebb6f6ecf",
+    "original_source": "Astronaut-Suit.blend",
+    "source_sha256": "2360199f75a5c4722f6b7a674ce47c277b66d5b525ba3369a2a2dbc9b5c138e8",
     "source_objects": [
-      "Teal pressure suit",
-      "Folded cream suit panel",
-      "Orange backpack",
-      "Suit gauge",
-      "Folded lunar helmet",
-      "Tinted navy visor",
-      "Glassy cyan eye",
-      "Glassy cyan eye.001",
-      "Helmet antenna",
-      "Antenna top",
-      "Upper boot stem",
-      "Lower boot stem",
-      "Moon boot",
-      "Upper sleeve",
-      "Lower sleeve",
-      "Mitten",
-      "Upper boot stem.001",
-      "Lower boot stem.001",
-      "Moon boot.001",
-      "Upper sleeve.001",
-      "Lower sleeve.001",
-      "Mitten.001"
-    ]
+      "LUM_Astronaut rig hierarchy"
+    ],
+    "bytes": 477556,
+    "prior_avatar_sha256": "2597174e1a8fc61093c3c56121ceabeda694d56bc2d06fef7ea198ca8285090c"
   },
   {
     "id": "solar-still",

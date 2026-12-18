@@ -4,8 +4,8 @@
 
 Grow unusual crops on Mars, sell the surplus to expand your nursery, and ship live plants into orbit to bring back fresh seeds. Click Mars or Play for a live descent to the greenhouse.
 
-- **Keyboard:** WASD or arrows to move, E or Space to interact, Escape to pause or skip the descent.
-- **Touch:** drag to move, tap the action beside an object, and use the pause button or a two-finger tap.
+- **Keyboard:** WASD or arrows move relative to the camera, Space jumps, E interacts, and Escape pauses or skips the descent.
+- **Touch:** drag to move, tap Jump to hop, tap the action beside an object, and use the pause button or a two-finger tap.
 - **Reduced motion:** enable it in Settings to skip the descent. The operating-system preference also works.
 - **Saves:** progress is local to this browser and site. Earlier relay builds use a different save format.
 

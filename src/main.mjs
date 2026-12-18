@@ -1,3 +1,5 @@
+import {cameraMotion} from './camera-movement.mjs';
+import {suitMotion} from './astronaut-motion.mjs';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {makeRuntime} from './nexus.mjs';
@@ -49,7 +51,7 @@ await Promise.all(['astronaut','solar-still','planter','mature-bean','mature-pep
 function copy(k,x,y,z,scale=1,parent=world){const o=models[k].clone();o.position.set(x,y,z);o.scale.setScalar(scale);o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});parent.add(o);return o;}
 const player=new T.Group();world.add(player);const hero=copy('astronaut',0,0,0,1.15,player);hero.traverse(o=>{if(o.isMesh)o.castShadow=false;});const shadow=new T.Mesh(new T.CircleGeometry(.58,20),new T.MeshBasicMaterial({color:0x3c3022,transparent:true,opacity:.27,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.019;player.add(shadow);
 const icons=new Map(), interaction=speechBubble(world,icons);
-const suitLit=mesh(new T.BoxGeometry(.18,.055,.055),0x9bf2c4,.20,1.30,.29,player,true);suitLit.material=suitLit.material.clone();
+const suit = suitMotion(hero);const gripOffset=new T.Vector3(0,-.05,-.165);let stepSpeed=0;
 const carryCan=new T.Group();world.add(carryCan);
 const canMat=0xaac9a2;
 mesh(new T.CylinderGeometry(.155,.135,.26,24),canMat,0,.17,0,carryCan);
@@ -121,7 +123,7 @@ function promptIcon(q){
 
 const particles=new Float32Array(3*150);for(let i=0;i<150;i++){particles[i*3]=(rand()-.5)*34;particles[i*3+1]=.2+rand()*3.7;particles[i*3+2]=(rand()-.5)*26;}
 const dustGeo=new T.BufferGeometry();dustGeo.setAttribute('position',new T.BufferAttribute(particles,3));const dust=new T.Points(dustGeo,new T.PointsMaterial({color:0xffcc8e,size:.052,transparent:true,opacity:.18}));world.add(dust);
-const keys=new Set(),touch=new Set(),moves={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'};let queued=null;
+const keys=new Set(),touch={right:0,forward:0,clear(){this.right=this.forward=0;}},moves={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'};let queued=null,jumpQueued=false;
 function beep(ok){if(!audio||settings.audio===0)return; const n=audio.currentTime,g=audio.createGain(),o=audio.createOscillator();o.type='sine';o.frequency.setValueAtTime(ok?411:190,n);o.frequency.exponentialRampToValueAtTime(ok?625:157,n+.12);g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.045*settings.audio/100,n+.015);g.gain.exponentialRampToValueAtTime(.0001,n+.16);o.connect(g).connect(audio.destination);o.start(n);o.stop(n+.17);}
 function playCue(mode){
  if(!audio||audio.state!=='running'||settings.audio===0)return;
@@ -146,7 +148,7 @@ function resume(){
 }
 function dialog(stage){
  if(status==='play'&&stage==='pause')previousView={position:camera.position.clone(),rotation:camera.quaternion.clone(),look:look.clone(),current:current.clone(),zoom:viewZoom};
- status=stage;menuDirty=true;keys.clear();touch.clear();gesture=null;queued=null;a=0;selected=null;interaction.update(null,camera,renderer,touchDevice);
+ status=stage;menuDirty=true;keys.clear();touch.clear();gesture=null;queued=null;jumpQueued=false;a=0;selected=null;interaction.update(null,camera,renderer,touchDevice);
  worldEl.inert=stage!=='play';show('menu-screen',stage!=='play');show('cargo-caption',stage==='pause'||returnMenu==='pause'&&(stage==='settings'||stage==='controls'));
  if(stage==='play'){worldEl.focus({preventScroll:true});return;}
  $('menu-actions').replaceChildren();$('menu-extra').replaceChildren();
@@ -171,8 +173,8 @@ function dialog(stage){
   button('Back',()=>dialog(returnMenu),true);
   if(returnMenu==='title'&&hasSave)button('Reset save…',()=>dialog('reset'));
  }else if(stage==='controls'){
-  detail('Keyboard: WASD or arrows to move. E or Space uses the nearby object. Escape pauses or cancels a build preview.');
-  detail('Touch: drag to walk, tap the world bubble to act, and touch with two fingers to pause. You can also use the discreet pause button.');
+  detail('Keyboard: WASD or arrows move. Space jumps. E uses the nearby object. Escape pauses or cancels a build preview.');
+  detail('Touch: drag to walk, tap Jump to hop, tap the world bubble to act, and touch with two fingers to pause. You can also use the discreet pause button.');
   button('Back',()=>dialog(returnMenu),true);
  }else{
   button('Keep save',()=>dialog('settings'),true);
@@ -200,21 +202,19 @@ addEventListener('keydown',e=>{
  if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(status==='play'&&s.buildPreview){queued='build:cancel';}else pause();}return;}
  if(status!=='play')return;
  if(moves[e.code]){e.preventDefault();keys.add(e.code);return;}
- if(['KeyE','Space'].includes(e.code)){e.preventDefault();if(!e.repeat&&selected){audioOn();queued=selected.id;}}
+ if(e.code==='Space'){e.preventDefault();if(!e.repeat&&game.jump.canJump())jumpQueued=true;return;}
+ if(e.code==='KeyE'){e.preventDefault();if(!e.repeat&&selected){audioOn();queued=selected.id;}}
 });
 addEventListener('keyup',e=>keys.delete(e.code));
-addEventListener('blur',()=>{keys.clear();touch.clear();if(status==='play')kv.write(s);});
+addEventListener('blur',()=>{keys.clear();touch.clear();jumpQueued=false;if(status==='play')kv.write(s);});
 let gesture=null;const cast=new T.Raycaster();
 const canvas=renderer.domElement;
 canvas.addEventListener('pointerdown',e=>{if(status!=='play')return;if(gesture){if(e.pointerType==='touch'){gesture=null;pause();}return;}worldEl.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);gesture={id:e.pointerId,x:e.clientX,y:e.clientY,drag:false,type:e.pointerType};});
 canvas.addEventListener('pointermove',e=>{
  if(gesture?.id!==e.pointerId||gesture.type==='mouse'||status!=='play')return;
  const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;gesture.drag ||= Math.hypot(dx,dy)>10;touch.clear();if(!gesture.drag)return;
- // Map screen motion to the stable world axes, using camera yaw only.
- const f=camera.getWorldDirection(new T.Vector3());f.y=0;f.normalize();
- const right=f.clone().cross(new T.Vector3(0,1,0)).normalize();
- const dir=right.multiplyScalar(dx).addScaledVector(f,-dy).normalize();
- if(Math.abs(dir.x)>.32)touch.add(dir.x>0?'right':'left');if(Math.abs(dir.z)>.32)touch.add(dir.z>0?'down':'up');
+ const length=Math.hypot(dx,dy);
+ touch.right=dx/length;touch.forward=-dy/length;
 });
 function stopPointer(e,act){if(gesture?.id!==e.pointerId)return;const old=gesture;gesture=null;touch.clear();if(!act||old.drag)return;
  const box=canvas.getBoundingClientRect();cast.setFromCamera(new T.Vector2((e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2),camera);
@@ -225,15 +225,21 @@ function stopPointer(e,act){if(gesture?.id!==e.pointerId)return;const old=gestur
 
 }
 canvas.addEventListener('pointerup',e=>stopPointer(e,true));canvas.addEventListener('pointercancel',e=>stopPointer(e,false));canvas.addEventListener('lostpointercapture',e=>stopPointer(e,false));
-const active=d=>touch.has(d)||[...keys].some(x=>moves[x]===d);
+const active=d=>[...keys].some(x=>moves[x]===d);
+const viewDirection=new T.Vector3();
+function movement(){
+ const keyRight=+active('right')-active('left'),keyForward=+active('up')-active('down');
+ camera.getWorldDirection(viewDirection);
+ return cameraMotion(keys.size?keyRight:touch.right,keys.size?keyForward:touch.forward,viewDirection.x,viewDirection.z);
+}
 const current=new T.Vector3(s.x,.08,s.z), target=new T.Vector3(), goal=new T.Vector3(),look=new T.Vector3(s.x,1,s.z), shift=new T.Vector3(7.5,15.2,15);let t0=performance.now(),a=0,yaw=0,lastNotice=s.notice,viewZoom=1,lastShip=s.launch.mode,shipCue=-1;
 function draw(dt,now){
  supplySign(...nextChore(s));
  const st=storm(s,cfg);world.fog.color.lerp(new T.Color(st?0xca885e:0xb98068),.06);world.background.copy(world.fog.color);dust.material.opacity=st?.58:.16;dust.position.x=reduce?0:(now*.001*(st?1.4:.19))%4-2;
- target.set(s.x,.11,s.z);current.lerp(target,Math.min(1,dt*15));player.position.copy(current);
- const dx=+active('right')-active('left'),dz=+active('down')-active('up');const moving=dx||dz;
+ const prevX=current.x,prevZ=current.z;target.set(s.x,.11,s.z);current.lerp(target,Math.min(1,dt*15));player.position.copy(current);if(dt)stepSpeed+=(Math.min(6,Math.hypot(current.x-prevX,current.z-prevZ)/dt)-stepSpeed)*(1-Math.exp(-dt*15));
+ const hop=game.jump.pose(a/.1);const {dx,dz}=movement();const moving=dx||dz;
  if(moving){const nxt=Math.atan2(dx,dz)+Math.PI;const diff=Math.atan2(Math.sin(nxt-yaw),Math.cos(nxt-yaw));yaw+=diff*Math.min(1,dt*13);}
- player.rotation.y=yaw;hero.position.y=moving&&!reduce?Math.sin(now*.015)*.038:0;
+ const turn=Math.atan2(Math.sin(yaw-player.rotation.y),Math.cos(yaw-player.rotation.y));player.rotation.y=yaw;const held=!racks.some(r=>r.id===s.canSlot);suit.frame(dt,{speed:stepSpeed,groundOffset:current.y-hop.height,turn,holding:held,reduce,air:s.air,hop});shadow.material.opacity=.27-hop.height*.18;
  const close=selected=promptIcon(activePrompt(s,cfg));
  const promptLabel=close?close.label+'. '+close.action+'.':'';
  if(promptLabel!==spokenPrompt){spokenPrompt=promptLabel;if(close)$('action-accessible').textContent=promptLabel+' '+(close.detail??'');else $('action-accessible').textContent='';}
@@ -251,16 +257,16 @@ function draw(dt,now){
   for(let k=0;k<8;k++){const o=parts[k];o.visible=idx===k+1;
    if(o.visible&&!reduce){o.rotation.z=Math.sin(now*.002+q.x)*.023;o.rotation.x=Math.cos(now*.0016+q.z)*.018;}}
  });
- const head=player.position.clone().add(new T.Vector3(0,1.69,0));
+ const head=player.position.clone().add(new T.Vector3(0,1.69+hop.height,0));
  const tracked=[head,player.position.clone().add(new T.Vector3(0,1.02,0))];
  if(close)tracked.push(new T.Vector3(close.x,.64,close.z));
  campus.update(s,!!s.buildPreview);world.updateMatrixWorld(true);
  barCutaway(camera,bars,tracked,reduce?1:dt);
  const rack=racks.find(r=>r.id===s.canSlot);
  if(rack){carryCan.position.set(rack.x,.66,rack.z);carryCan.rotation.y=.25;}
- else{carryCan.position.copy(player.localToWorld(new T.Vector3(-.43,.56,.24)));carryCan.rotation.y=yaw;}
+ else{carryCan.position.copy(suit.grip.localToWorld(gripOffset.clone()));carryCan.rotation.y=yaw;}
  carriedBattery.visible=s.cell;cachedBattery.visible=!s.cell&&!s.pump;
- suitLit.material.color.set(s.air<30?0xffa66d:0x9bf2c4);
+
  if(lastNotice!==s.notice){lastNotice=s.notice;$('accessible').textContent=s.notice;}
  interaction.update(selected,camera,renderer,touchDevice);
  renderer.render(world,camera);
@@ -320,16 +326,20 @@ $("orbit-disc-start").onclick=()=>{audioOn();orbitPlay()};
 $("orbit-disc-start").onclick=()=>{audioOn();orbitPlay()};
 function frame(now){const wall=Math.max(0,(now-t0)/1000),dt=Math.min(.08,wall);t0=now;
  if(orbitStep(wall)){requestAnimationFrame(frame);return;}
- if(status==='play'){a+=Math.min(.38,wall);while(a>=.1){a-=.1;const cmd={dx:+active('right')-active('left'),dz:+active('down')-active('up')};if(queued){const target=activePrompt(s,cfg);if(target?.id===queued||queued==='build:cancel'){cmd.use=queued;beep(true);}queued=null;}
- s=game.advance(cmd);if(s.tick%8===0||cmd.use||s.launch.mode!==lastShip)kv.write(s);
+ if(status==='play'){a+=Math.min(.38,wall);while(a>=.1){a-=.1;const cmd=movement();if(jumpQueued){cmd.jump=true;jumpQueued=false;}if(queued){const target=activePrompt(s,cfg);if(target?.id===queued||queued==='build:cancel'){cmd.use=queued;beep(true);}queued=null;}
+ s=game.advance(cmd);if(cmd.use)suit.reach();if(s.tick%8===0||cmd.use||s.launch.mode!==lastShip)kv.write(s);
  if(s.launch.mode!==lastShip){renderer.shadowMap.needsUpdate=true;const result=s.launch.mode;if(result==='away'||result==='returned')playCue(result);lastShip=result;}
  }}
  if(status==='play'){if(resumeFrame){renderer.render(world,camera);resumeFrame=false;}else draw(dt,now);}else if(menuDirty){if(status==='pause'||returnMenu==='pause'&&status!=='title')present.draw();else renderer.render(world,camera);menuDirty=false;}
  requestAnimationFrame(frame);
 }
-if(new URLSearchParams(location.search).get('test')==='1')window.__gh={read:()=>structuredClone(s),engine:()=>({ticks:game.ticks(),kit:game.engine.kits.some(x=>x.id==='astronaut-greenhouse-cargo-rules')}),ready:true,orbit:()=>orbitLanding?{frames:orbitLanding.frames,time:orbitLanding.t,altitude:camera.position.y}:orbitLast,collision:()=>collisionBoxes(s,cfg),reachable:(x,z,q)=>reachable({...s,x,z},q,cfg),camera:()=>({at:camera.position.toArray(),rotation:camera.quaternion.toArray()}),pauseProof:()=>present.proof(),saveFault:()=>saveFault,stage:()=>status,panels:()=>({count:Number(interaction.bubble.visible),hud:document.querySelectorAll('header,#hud,#tags,#hint,#touch,#modal,#wash').length}),prompt:()=>selected?{id:selected.id,action:selected.action}:null,models:()=>({...stageReceipts}),freight:()=>cargoFrame,carry:()=>s.canSlot,screen(id){if(selected?.id!==id||!interaction.bubble.visible)return null;const p=interaction.bubble.getWorldPosition(new T.Vector3()).project(camera);return {x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2};}};
+if(new URLSearchParams(location.search).get('test')==='1')window.__gh={read:()=>structuredClone(s),engine:()=>({ticks:game.ticks(),kit:game.engine.kits.some(x=>x.id==='astronaut-greenhouse-cargo-rules')}),ready:true,jump:()=>({sim:game.jump.pose(),visible:hero.position.y+current.y}),movement:()=>movement(),suit:()=>suit.proof(),orbit:()=>orbitLanding?{frames:orbitLanding.frames,time:orbitLanding.t,altitude:camera.position.y}:orbitLast,collision:()=>collisionBoxes(s,cfg),reachable:(x,z,q)=>reachable({...s,x,z},q,cfg),camera:()=>({at:camera.position.toArray(),rotation:camera.quaternion.toArray()}),pauseProof:()=>present.proof(),saveFault:()=>saveFault,stage:()=>status,panels:()=>({count:Number(interaction.bubble.visible),hud:document.querySelectorAll('header,#hud,#tags,#hint,#touch,#modal,#wash').length}),prompt:()=>selected?{id:selected.id,action:selected.action}:null,models:()=>({...stageReceipts}),freight:()=>cargoFrame,carry:()=>s.canSlot,screen(id){if(selected?.id!==id||!interaction.bubble.visible)return null;const p=interaction.bubble.getWorldPosition(new T.Vector3()).project(camera);return {x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2};}};
 addEventListener('resize',()=>{menuDirty=true;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 campus.update(s,false);
 draw(0,0);
 const pauseTap=document.createElement('button');pauseTap.id='pause-touch';pauseTap.setAttribute('aria-label','Pause game');pauseTap.textContent='Ⅱ';pauseTap.onclick=pause;document.body.append(pauseTap);
+const jumpTap=document.createElement('button');jumpTap.id='jump-touch';jumpTap.type='button';jumpTap.textContent='Jump';
+jumpTap.addEventListener('pointerdown',e=>e.stopPropagation());
+jumpTap.onclick=()=>{if(status==='play'&&game.jump.canJump()){jumpQueued=true;worldEl.focus({preventScroll:true});}};
+document.body.append(jumpTap);
 dialog('title');requestAnimationFrame(frame);

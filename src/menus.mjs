@@ -1,3 +1,4 @@
+import {suitMotion} from './astronaut-motion.mjs';
 import * as T from 'three';
 import {cargoContents} from './cargo-view.mjs';
 const titles={bean:'Mossbean',pepper:'Sunpepper',bloom:'Starbloom'};
@@ -13,7 +14,7 @@ export function makePresentation({renderer,copy,plantAt,freight,controlIcon}){
  }
  const c=new T.PerspectiveCamera(38,1,.05,55);
  const astro=new T.Group();stage.add(astro);astro.position.set(-1.73,0,.58);astro.rotation.y=Math.PI+.35;
- copy('astronaut',0,0,0,1.34,astro);
+ const suit=copy('astronaut',0,0,0,1.34,astro);suitMotion(suit,1.34).frame(0,{groundOffset:0,reduce:true});
  const preview=new T.Group();stage.add(preview);preview.position.set(.82,.05,-.34);preview.rotation.y=.02;
  const cargo=freight.carrier.clone(true);cargo.position.set(0,0,0);cargo.rotation.set(0,0,0);cargo.visible=true;
  preview.add(cargo);
