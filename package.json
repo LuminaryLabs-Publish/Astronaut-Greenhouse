@@ -1,1 +1,18 @@
-{"name":"astronaut-greenhouse","private":true,"version":"0.1.0","type":"module","scripts":{"build":"node build.mjs","test":"node --test tests/rules.test.mjs","serve":"python3 -m http.server 8763"},"dependencies":{"nexusengine":"git+https://github.com/LuminaryLabs-Dev/NexusEngine.git#784e514722febf8fb09ca55a058b2736e93679bd","three":"0.180.0"},"devDependencies":{"esbuild":"0.25.10"}}
+{
+  "name": "astronaut-greenhouse",
+  "private": true,
+  "version": "0.0.1-pre",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "serve": "python3 -m http.server 8763"
+  },
+  "dependencies": {
+    "nexusengine": "git+https://github.com/LuminaryLabs-Dev/NexusEngine.git#784e514722febf8fb09ca55a058b2736e93679bd",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}

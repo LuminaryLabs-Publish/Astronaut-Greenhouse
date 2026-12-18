@@ -1,124 +1,335 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {makeRuntime} from './nexus.mjs';
-import {nearby,inside,storm,description} from './rules.mjs';
+import {storm} from './rules.mjs';
+import {speechBubble,barCutaway} from './spatial.mjs';
+import {activePrompt,racks,phaseIndex,loadGreenhouse} from './economy.mjs';
+import {makePresentation} from './menus.mjs';
+import {buildGreenhouses} from './modules.mjs';
+import {allPlots,insideModule,collisionBoxes,reachable} from './layout.mjs';
+import {makeCargoView,soilTexture,panel} from './cargo-view.mjs';
 const $=id=>document.getElementById(id);
 const asset=path=>globalThis.__GREENHOUSE_FILES?.[path]??path;
 const load=async path=>{const r=await fetch(asset(path));if(!r.ok)throw Error('Missing '+path);return r.json();};
 const cfg=await load((await load('./game.nexus')).startScene);
-const K='astronaut-greenhouse-v1'; const kv={read:()=>{try{return localStorage.getItem(K)}catch{return null}},write:s=>{try{localStorage.setItem(K,JSON.stringify(s))}catch{}}};
-const game=makeRuntime(cfg,kv.read());let s=game.state(),status='intro',audio;
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;if(reduce)document.documentElement.dataset.reduce='true';
+const K='astronaut-greenhouse-expansion-021', OLD='astronaut-greenhouse-cargo-017', SETTINGS=K+'-settings', FRESH=K+'-fresh';
+let saved=null;try{saved=localStorage.getItem(K)??(localStorage.getItem(FRESH)?null:localStorage.getItem(OLD));}catch{}
+let settings={audio:65,reduce:matchMedia('(prefers-reduced-motion: reduce)').matches,smooth:65};
+try{const d=JSON.parse(localStorage.getItem(SETTINGS));if(d&&typeof d==='object'){for(const k of ['audio','smooth'])if(Number.isInteger(d[k])&&d[k]>=0&&d[k]<=100)settings[k]=d[k];if(typeof d.reduce==='boolean')settings.reduce=d.reduce;}}catch{}
+let saveFault=false,unreadable=!!saved&&!loadGreenhouse(saved,cfg),canWrite=!unreadable;const kv={write:state=>{if(!canWrite){saveFault=true;return false;}try{localStorage.setItem(K,JSON.stringify(state));saveFault=false;return true}catch{saveFault=true;return false}}};
+const game=makeRuntime(cfg,saved);let s=game.state(),status='title',audio,returnMenu='title';
+let hasSave=!!saved&&!unreadable,previousView=null,resumeFrame=false,menuDirty=true;
+let selected=null;
+const touchDevice=matchMedia('(pointer: coarse)').matches;
+let reduce=settings.reduce;if(reduce)document.documentElement.dataset.reduce='true';
 const world=new T.Scene();world.background=new T.Color(0xb98068);world.fog=new T.Fog(0xb98068,26,90);
-const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.32;$('world').append(renderer.domElement);
+const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.16;$('world').append(renderer.domElement);
 const camera=new T.PerspectiveCamera(42,innerWidth/innerHeight,.1,145);const focus=new T.Vector3(s.x,0,s.z);camera.position.copy(focus).add(new T.Vector3(8.6,16.4,16.2));camera.lookAt(focus);
-const ambient=new T.HemisphereLight(0xffedcf,0x583926,2.55);world.add(ambient);
-const sun=new T.DirectionalLight(0xffeab9,2.5);sun.position.set(10,19,-7);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-18,right:18,bottom:-18,top:18,far:58});sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.025;world.add(sun);
+const ambient=new T.HemisphereLight(0xffeee0,0x804d45,2.05);world.add(ambient);
+const sun=new T.DirectionalLight(0xffe7b8,3.15);sun.position.set(10,19,-7);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-18,right:18,bottom:-18,top:18,far:58});sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.025;world.add(sun);
 const geom=new T.BoxGeometry(),S=new Map(),m=(color,lit=false)=>{const k=color+'/'+lit;if(!S.has(k))S.set(k,lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.8}));return S.get(k);};
 function mesh(g,c,x,y,z,parent=world,lit=false){const o=new T.Mesh(g,m(c,lit));o.position.set(x,y,z);o.castShadow=!lit;o.receiveShadow=!lit;parent.add(o);return o;}
 function box(x,y,z,w,h,d,c,p=world,lit=false){const o=mesh(geom,c,x,y,z,p,lit);o.scale.set(w,h,d);return o;}
+
 const colors={cream:0xe0cfaf,terracotta:0xb4654a,dark:0x273b31,mint:0x83d49f,moss:0x496455,pale:0xc4dfb8,brass:0xf7b875};
-box(0,-.57,0,110,.98,96,0xb76a50);
+const soil=new T.Mesh(new T.PlaneGeometry(110,96),new T.MeshStandardMaterial({map:soilTexture(),roughness:.94}));
+soil.rotation.x=-Math.PI/2;soil.position.y=-.065;soil.receiveShadow=true;world.add(soil);
+const rim=new T.DirectionalLight(0xa3d6e1,.84);rim.position.set(-9,6,10);world.add(rim);
+
 let seed=86;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
 for(let i=0;i<110;i++){let x=(rand()-.5)*77,z=(rand()-.5)*70;if(Math.abs(x)<15&&Math.abs(z)<14)continue;let r=mesh(new T.IcosahedronGeometry(.8,0),[0xa35141,0xc47d58,0x81564c][i%3],x,0,z);let a=.4+rand()*3;r.scale.set(a,Math.max(.32,rand()*a),a*.8);r.rotation.y=rand()*Math.PI;}
 for(let i=0;i<18;i++){let a=i*Math.PI/9;let d=29+rand()*16;let h=mesh(new T.DodecahedronGeometry(1,0),i%2?0xb6745d:0x895849,Math.sin(a)*d,-.8,Math.cos(a)*d);h.scale.set(8+rand()*5,4+rand()*6,10+rand()*6);h.rotation.y=a;}
-box(0,.02,0,10.8,.15,12.5,0x777567);
-for (let x=-4.9;x<=5;x+=.95)for (let z=-5.65;z<=5.9;z+=.96){box(x,.107,z,.91,.035,.91,((Math.round(x)+Math.round(z))&1)?0x8d8f73:0x9c9b7b);}
-function bar(a,b,c,r=.045){let v=new T.Vector3(a[0],a[1],a[2]),w=new T.Vector3(b[0],b[1],b[2]),mid=v.clone().lerp(w,.5);let o=mesh(new T.CylinderGeometry(r,r,v.distanceTo(w),8),c,mid.x,mid.y,mid.z);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),w.sub(v).normalize());return o;}
-const glass=new T.MeshPhongMaterial({color:0xb5d7ad,opacity:.12,transparent:true,side:T.DoubleSide,depthWrite:false});
-for(let z=-6;z<=6;z+=2){let pts=[[-5,.12,z],[-5,2.55,z],[-3.2,4.25,z],[0,4.75,z],[3.2,4.25,z],[5,2.55,z],[5,.12,z]];
- for(let j=0;j<pts.length-1;j++){bar(pts[j],pts[j+1],colors.dark,.062);if(z<6&&j!==0&&j<5){const a=pts[j],b=pts[j+1];let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([...a,...b,b[0],b[1],z+2,...a,b[0],b[1],z+2,a[0],a[1],z+2],3));g.computeVertexNormals();const o=new T.Mesh(g,glass);world.add(o);}}
-}
-for(const x of [-5,-3.2,0,3.2,5]){const y=Math.abs(x)===5?2.55:x===0?4.75:4.25;bar([x,y,-6],[x,y,6],colors.dark);}
-for(const x of [-4.55,4.55])for(let z=-4.6;z<5.6;z+=1.14){box(x,.38,z,.67,.64,.82,colors.moss);box(x,.74,z,.76,.09,.88,colors.pale);box(x,.66,z+.43,.27,.13,.019,colors.mint,world,true);}
+const campus=buildGreenhouses({world,box,colors,cfg});
+const bars=campus.shells;
 function track(ax,az,bx,bz){for(let i=0;i<10;i++){const p=(i+.5)/10,x=ax+(bx-ax)*p,z=az+(bz-az)*p;box(x,.013,z,.46,.034,.25,0xe8ac69);}}
-track(-3.5,4.8,-9.2,3.9);track(4.7,3.9,8.8,1.1);track(4.7,-4.2,9.2,-5.6);
+track(-3.5,4.8,-9.2,3.9);track(-6.1,3.9,-8.9,.65);track(4.7,3.9,8.8,1.1);track(4.7,-4.2,9.2,-5.6);
 const loader=new GLTFLoader();
 const models={};
-await Promise.all(['astronaut','solar-still','planter','sprout'].map(async k=>{const o=await loader.loadAsync(asset('./assets/'+k+'.glb'));models[k]=o.scene;}));
+await Promise.all(['astronaut','solar-still','planter','mature-bean','mature-pepper','mature-bloom','nursery-freighter'].map(async k=>{const o=await loader.loadAsync(asset('./assets/'+k+'.glb'));models[k]=o.scene;}));
 function copy(k,x,y,z,scale=1,parent=world){const o=models[k].clone();o.position.set(x,y,z);o.scale.setScalar(scale);o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});parent.add(o);return o;}
 const player=new T.Group();world.add(player);const hero=copy('astronaut',0,0,0,1.15,player);hero.traverse(o=>{if(o.isMesh)o.castShadow=false;});const shadow=new T.Mesh(new T.CircleGeometry(.58,20),new T.MeshBasicMaterial({color:0x3c3022,transparent:true,opacity:.27,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.019;player.add(shadow);
-const marks=[];const stations=[];
-const stationRing=new T.RingGeometry(.84,1.02,48);
-function tag(q){const l=document.createElement('span');l.dataset.id=q.id;l.textContent=q.label;$('tags').append(l);marks.push({q,l});}
+const icons=new Map(), interaction=speechBubble(world,icons);
+const suitLit=mesh(new T.BoxGeometry(.18,.055,.055),0x9bf2c4,.20,1.30,.29,player,true);suitLit.material=suitLit.material.clone();
+const carryCan=new T.Group();world.add(carryCan);
+const canMat=0xaac9a2;
+mesh(new T.CylinderGeometry(.155,.135,.26,24),canMat,0,.17,0,carryCan);
+mesh(new T.CylinderGeometry(.105,.105,.025,24),0x32524b,0,.31,0,carryCan);
+mesh(new T.TorusGeometry(.13,.025,10,24),canMat,-.12,.25,0,carryCan);
+const spout=mesh(new T.CylinderGeometry(.038,.046,.29,12),canMat,.21,.25,0,carryCan);spout.rotation.z=-.93;
+mesh(new T.SphereGeometry(.064,12,10),0xedbb74,.33,.34,0,carryCan);
+for(const rack of racks){
+ const g=new T.Group();g.position.set(rack.x,0,rack.z);world.add(g);
+ box(0,.37,0,.57,.48,.48,colors.dark,g);
+ box(0,.60,0,.73,.11,.58,colors.pale,g);
+ box(0,.56,.30,.40,.07,.028,colors.brass,g,true);
+}
+const physicalParts={};
+const carriedBattery=new T.Group();player.add(carriedBattery);carriedBattery.position.set(.27,.94,-.26);
+box(0,0,0,.27,.35,.17,colors.dark,carriedBattery);box(0,.19,0,.29,.07,.18,colors.brass,carriedBattery);
+let cachedBattery;
 for (const q of cfg.stations){
- const qg=new T.Group();world.add(qg);qg.position.set(q.x,0,q.z);
- const ring=mesh(stationRing,0xe5b574,0,.036,0,qg,true);ring.rotation.x=-Math.PI/2;
+ const qg=new T.Group();world.add(qg);qg.position.set(q.x,0,q.z);physicalParts[q.id]=qg;
+
  if(q.id==='still'){copy('solar-still',0,.055,0,1.38,qg);box(0,.26,-.3,1.15,.49,.84,colors.dark,qg);}
- else if(q.id==='cell'){box(0,.37,0,1.41,.72,1.12,colors.dark,qg);box(0,.8,0,1.48,.18,1.22,colors.brass,qg);box(0,.50,.58,.39,.17,.03,0xffe5aa,qg,true);}
+ else if(q.id==='cell'){box(0,.25,0,1.34,.49,1.04,colors.dark,qg);cachedBattery=new T.Group();qg.add(cachedBattery);box(0,.74,0,.65,.43,.52,colors.brass,cachedBattery);box(0,.76,.27,.30,.13,.03,0xffe5aa,cachedBattery,true);}
  else if(q.id==='pump'){box(0,.64,0,.71,1.15,.88,colors.moss,qg);mesh(new T.CylinderGeometry(.28,.34,.44,14),0xbbb585,.12,1.40,0,qg);box(0,.98,.47,.39,.13,.024,0xa9ebb1,qg,true);}
  else if(q.id==='climate'){box(0,.51,0,.63,1.05,.61,colors.dark,qg);box(.11,1.02,0,.26,.22,.30,colors.brass,qg);box(0,.81,.32,.32,.22,.025,0xe1d4a7,qg,true);}
- else {box(0,.66,0,1.25,1.32,.79,colors.dark,qg);const dishes=mesh(new T.SphereGeometry(.66,22,12,0,Math.PI*2,0,Math.PI*.48),0xc8bfa7,0,1.46,0,qg);dishes.rotation.z=.45;mesh(new T.SphereGeometry(.12,12,8),0xffd194,0,1.84,0,qg,true);}
- stations.push({q,qg,ring});tag(q);
+
+
 }
-const plants=cfg.plots.map(q=>{
+const stageModels=Object.fromEntries(['bean','pepper','bloom'].map(k=>{
+ const source=models['mature-'+k], map=new Map();
+ source.traverse(x=>{const n=x.userData.stage;if(Number.isInteger(n)&&n>=1&&n<=8)map.set(n,x);});
+ if(map.size!==8)throw Error('Eight authored models required for '+k);
+ return [k,map];
+}));
+function plantAt(k,phase){
+ const o=stageModels[k].get(phase).clone(true);
+ o.position.set(0,0,0);o.traverse(x=>{if(x.isMesh){x.castShadow=true;x.receiveShadow=true;if(x.material)x.material.side=T.DoubleSide;}});
+ return o;
+}
+const stageReceipts={};
+const plants=allPlots(cfg).map(q=>{
  const pad=new T.Group();world.add(pad);pad.position.set(q.x,.12,q.z);
  copy('planter',0,0,0,1.2,pad);
- const p=copy('sprout',0,.69,0,.4,pad);const c=new T.Color(q.color);
- p.traverse(o=>{if(o.isMesh&&/leaf|flower/i.test(o.name)){o.material=o.material.clone();o.material.color.lerp(c,.52);}});
- const dormant=mesh(new T.IcosahedronGeometry(.15,0),0xab5745,0,.72,0,pad);dormant.scale.set(1.5,.35,1);tag(q);
- return {q,p,dormant};
+ const nursery=new T.Group();nursery.position.set(0,.67,0);pad.add(nursery);
+ const pot=mesh(new T.CylinderGeometry(.43,.40,.035,36),0x503a2b,0,-.012,0,nursery);
+ const edge=mesh(new T.TorusGeometry(.476,.025,10,38),0x68847b,0,-.008,0,nursery);edge.rotation.x=-Math.PI/2;
+ const parts=[];
+ for(let stage=1;stage<=8;stage++){const o=plantAt(q.species??q.id,stage);o.visible=false;o.scale.setScalar(.88);nursery.add(o);parts.push(o);}
+ return {q,parts,nursery,pad};
 });
-const particles=new Float32Array(3*150);for(let i=0;i<150;i++){particles[i*3]=(rand()-.5)*34;particles[i*3+1]=.2+rand()*3.7;particles[i*3+2]=(rand()-.5)*26;}
-const dustGeo=new T.BufferGeometry();dustGeo.setAttribute('position',new T.BufferAttribute(particles,3));const dust=new T.Points(dustGeo,new T.PointsMaterial({color:0xffcc8e,size:.052,transparent:true,opacity:.18}));world.add(dust); 
-const keys=new Set(),touch=new Set(),moves={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'};let queued=false;
-function beep(ok){if(!audio)return; const n=audio.currentTime,g=audio.createGain(),o=audio.createOscillator();o.type='sine';o.frequency.setValueAtTime(ok?411:190,n);o.frequency.exponentialRampToValueAtTime(ok?625:157,n+.12);g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.045,n+.015);g.gain.exponentialRampToValueAtTime(.0001,n+.16);o.connect(g).connect(audio.destination);o.start(n);o.stop(n+.17);}
-function dialog(stage){status=stage;keys.clear();touch.clear();queued=false;$('modal').hidden=stage==='play';
- if(stage==='play'){if(!audio&&window.AudioContext)audio=new AudioContext();else if(audio?.state==='suspended')void audio.resume();return;}
- $('newgame').hidden=stage==='intro'&&!s.tick||stage==='win';
- $('start').textContent=stage==='win'?'Play again':s.tick?'Continue rescue':'Begin rescue';
- $('eyebrow').textContent=stage==='win'?'MISSION COMPLETE':stage==='pause'?'MISSION PAUSED':'LUMINARY LABS • MARS 01';
- $('title').textContent=stage==='win'?'Cultures sent!':stage==='pause'?'Take a breath':'Astronaut Greenhouse';
- $('summary').textContent=stage==='win'?('Greenhouse restored in '+Math.floor(s.tick/10)+' seconds'+(s.rescues?' with '+s.rescues+' rescue drops.':'. No rescue drops.')):stage==='pause'?'Progress is saved on this device.':'One last drop brought a plant back to life. Now rescue three seed cultures and send them to the next greenhouse.';
+const freight=makeCargoView({world,mesh,box,copy,plantAt,colors,cfg});
+let cargoFrame,spokenPrompt='';
+const supplySign=panel(world,{x:-.8,z:5.55},{w:1.66,h:.70,y:.85,z:0,yaw:.10});
+const nextChore=s=>s.canSlot!=='carried'&&Object.values(s.picked).every(n=>n===0)?['01  WATER CAN','Pick it up by the door']:!s.pump&&s.water===0&&Object.values(s.picked).every(n=>n===0)?['02  SOLAR STILL','Follow the west path']:!s.pump?['03  BATTERY','Restore the pump indoors']:!s.sold?['04  FIRST HARVEST','Sell surplus at the market']:!s.modules.g2?['EXPANSION PAD','Follow the marked path']:['MARS NURSERY','Grow · ship · replant'];
+
+const present=makePresentation({renderer,copy,plantAt,freight});
+for(const [k,o] of Object.entries({water:carryCan,market:freight.marketCrate,credit:freight.credit,climate:physicalParts.climate,still:physicalParts.still,pump:physicalParts.pump,rocket:freight.hull,seeds:freight.seedPacks[0],upgrade:freight.upgradePart,battery:carriedBattery,build:campus.second})){
+ const img=present.icon(k,o);if(img)icons.set(k,img);
 }
-function restart(){game.restart();s=game.state();kv.write(s);dialog('play');}
-$('start').onclick=()=>s.phase==='won'?restart():dialog('play');$('newgame').onclick=restart;
-$('pause').onclick=()=>{if(status==='play'){kv.write(s);dialog('pause');}};
-$('interact').onclick=()=>{if(status==='play')queued=true;};
-addEventListener('keydown',e=>{if(moves[e.code]||['KeyE','Space','Escape'].includes(e.code)) {
- if(e.target instanceof HTMLButtonElement&&e.code==='Space')return;e.preventDefault();
- if(moves[e.code])keys.add(e.code);
- if(!e.repeat&&status==='play'&&['KeyE','Space'].includes(e.code))queued=true;
- if(!e.repeat&&e.code==='Escape'){if(status==='play')$('pause').click();else if(status==='pause')dialog('play');}
-}});
-addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();touch.clear();kv.write(s);});
-for(const b of document.querySelectorAll('#touch button')){const name=b.dataset.move;b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);touch.add(name);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>touch.delete(name);}
+for(const k of ['bean','pepper','bloom']){
+ const plant=present.icon(k,plantAt(k,7));if(plant)icons.set(k,plant);
+ const packet=freight.seedPacks[['bean','pepper','bloom'].indexOf(k)*2];
+ const seedIcon=present.icon('seed-'+k,packet);if(seedIcon)icons.set('seed-'+k,seedIcon);
+}
+function promptIcon(q){
+ if(!q)return null;const species=q.crop??q.id.split(':').at(-1),act=q.action;
+ let icon=act.includes('Plant seed')?'seed-'+species:q.id==='starter'?'seeds':q.id.startsWith('upgrade:')?'upgrade':q.id==='market'?'credit':q.id==='loader'?act.includes('Collect')?'seeds':act.includes('Load')?species:'rocket':act.includes('Harvest')?species:q.id.includes('climate')?'climate':q.id==='still'?'still':q.id.includes('pump')?'pump':/water|refill|can/i.test(q.id+' '+act)?'water':/build|preview/i.test(q.id+' '+act)?'build':q.id==='cell'?'battery':null;
+ return {...q,icon};
+}
+
+const particles=new Float32Array(3*150);for(let i=0;i<150;i++){particles[i*3]=(rand()-.5)*34;particles[i*3+1]=.2+rand()*3.7;particles[i*3+2]=(rand()-.5)*26;}
+const dustGeo=new T.BufferGeometry();dustGeo.setAttribute('position',new T.BufferAttribute(particles,3));const dust=new T.Points(dustGeo,new T.PointsMaterial({color:0xffcc8e,size:.052,transparent:true,opacity:.18}));world.add(dust);
+const keys=new Set(),touch=new Set(),moves={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'};let queued=null;
+function beep(ok){if(!audio||settings.audio===0)return; const n=audio.currentTime,g=audio.createGain(),o=audio.createOscillator();o.type='sine';o.frequency.setValueAtTime(ok?411:190,n);o.frequency.exponentialRampToValueAtTime(ok?625:157,n+.12);g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.045*settings.audio/100,n+.015);g.gain.exponentialRampToValueAtTime(.0001,n+.16);o.connect(g).connect(audio.destination);o.start(n);o.stop(n+.17);}
+function playCue(mode){
+ if(!audio||audio.state!=='running'||settings.audio===0)return;
+ const freqs=mode==='away'?[146,220,293,392]:[392,494,587];
+ for(const [i,f] of freqs.entries()){
+  const now=audio.currentTime+.105*i, v=audio.createOscillator(),g=audio.createGain();
+  v.type='sine';v.frequency.setValueAtTime(f,now);g.gain.setValueAtTime(.001,now);
+  g.gain.exponentialRampToValueAtTime(.047*settings.audio/100,now+.014);g.gain.exponentialRampToValueAtTime(.001,now+.152);
+  v.connect(g).connect(audio.destination);v.start(now);v.stop(now+.17);
+ }
+}
+const show=(id,b)=>$(id).hidden=!b;
+const button=(name,cb,primary=false)=>{const e=document.createElement('button');e.type='button';e.textContent=name;if(primary)e.className='primary';e.onclick=cb;$('menu-actions').append(e);return e};
+function configField(label,type,value,change){const line=document.createElement('label'), input=document.createElement('input');line.textContent=label;line.append(input);input.type=type;if(type==='range'){input.min=0;input.max=100;input.value=value;}else input.checked=value;
+ input.oninput=()=>{change(type==='range'?+input.value:input.checked);try{localStorage.setItem(SETTINGS,JSON.stringify(settings));}catch{}};
+ $('menu-extra').append(line);
+}
+function detail(text){const p=document.createElement('p');p.textContent=text;$('menu-extra').append(p);}
+function resume(){
+ if(previousView){camera.position.copy(previousView.position);camera.quaternion.copy(previousView.rotation);look.copy(previousView.look);current.copy(previousView.current);viewZoom=previousView.zoom;previousView=null;resumeFrame=true;}
+ dialog('play');
+}
+function dialog(stage){
+ if(status==='play'&&stage==='pause')previousView={position:camera.position.clone(),rotation:camera.quaternion.clone(),look:look.clone(),current:current.clone(),zoom:viewZoom};
+ status=stage;menuDirty=true;keys.clear();touch.clear();gesture=null;queued=null;a=0;selected=null;interaction.update(null,camera,renderer,touchDevice);
+ worldEl.inert=stage!=='play';show('menu-screen',stage!=='play');show('cargo-caption',stage==='pause'||returnMenu==='pause'&&(stage==='settings'||stage==='controls'));
+ if(stage==='play'){worldEl.focus({preventScroll:true});return;}
+ $('menu-actions').replaceChildren();$('menu-extra').replaceChildren();
+ present.snapshot(s,cargoFrame?.t); const cargo=present.proof();
+ $('cargo-caption').textContent=cargo.seedSlots?'Returned seed crates · ready to collect':cargo.mode==='away'&&!cargo.slots.length?'Freighter in transit':cargo.slots.length?cargo.slots.length+' / 6 loaded · '+['bean','pepper','bloom'].map((k,i)=>[cargo.slots.filter(x=>x===k).length,['Mossbean','Sunpepper','Starbloom'][i]].join(' ')).join(' · '):'Cargo bay empty · 0 / 6';
+ $('menu-screen').dataset.orbitEntry=stage==='title'?'ready':'off';
+ $('menu-screen').dataset.scene=stage==='title'||(stage!=='pause'&&returnMenu!=='pause')?'orbit':'cargo';
+ $('menu-title').textContent={title:'Astronaut Greenhouse',pause:'Paused',settings:'Settings',controls:'Controls',reset:'Reset this save?'}[stage];
+ $('menu-detail').textContent=stage==='title'?(unreadable?'This save could not be read and has not been changed.':'Make a little more room for life on Mars.'):stage==='pause'?'The nursery and freighter will wait.':stage==='reset'?'This sandbox save will restart; the older freighter save is kept.':'';
+ function open(which){returnMenu=stage;dialog(which);}
+ if(stage==='title'){
+  if(unreadable)button('Play without saving',()=>{audioOn();orbitPlay()},true);
+  else button(hasSave?'Continue':'Play',()=>{audioOn();orbitPlay()},true);
+  button('Settings',()=>open('settings'));button('Controls',()=>open('controls'));
+ }else if(stage==='pause'){
+  button('Resume',resume,true);button('Settings',()=>open('settings'));button('Controls',()=>open('controls'));
+  button('Save & Return to Title',()=>{if(kv.write(s)){hasSave=true;previousView=null;dialog('title');}else $('menu-detail').textContent='This browser could not save. Stay here or resume to protect this run.';});
+ }else if(stage==='settings'){
+  configField('Sound','range',settings.audio,v=>settings.audio=v);
+  configField('Camera follow','range',settings.smooth,v=>settings.smooth=v);
+  configField('Reduced motion','checkbox',settings.reduce,v=>{reduce=settings.reduce=v;document.documentElement.dataset.reduce=String(v);});
+  button('Back',()=>dialog(returnMenu),true);
+  if(returnMenu==='title'&&hasSave)button('Reset save…',()=>dialog('reset'));
+ }else if(stage==='controls'){
+  detail('Keyboard: WASD or arrows to move. E or Space uses the nearby object. Escape pauses or cancels a build preview.');
+  detail('Touch: drag to walk, tap the world bubble to act, and touch with two fingers to pause. You can also use the discreet pause button.');
+  button('Back',()=>dialog(returnMenu),true);
+ }else{
+  button('Keep save',()=>dialog('settings'),true);
+  button('Confirm reset',()=>{try{localStorage.setItem(FRESH,'yes');localStorage.removeItem(K);}catch{$('menu-detail').textContent='This browser did not allow a reset. The original run is still open.';return;}
+    game.restart();s=game.state();hasSave=false;previousView=null;lastShip=s.launch.mode;dialog('title');});
+ }
+ show('menu-extra',$('menu-extra').children.length>0);
+ $('menu-actions').firstElementChild?.focus({preventScroll:true});
+}
+function pause(){
+ if(status==='play'){kv.write(s);dialog('pause');}
+ else if(status==='pause')resume();
+ else if(status==='settings'||status==='controls')dialog(returnMenu);
+ else if(status==='reset')dialog('settings');
+}
+function audioOn(){if(!audio&&window.AudioContext)audio=new AudioContext();else if(audio?.state==='suspended')void audio.resume();}
+const worldEl=$('world');worldEl.addEventListener('focus',()=>{});
+addEventListener('keydown',e=>{
+ if(status!=='play'&&e.code==='Tab'){
+  const focusable=[...$('menu-screen').querySelectorAll('button, input')].filter(el=>el.getClientRects().length);
+  const first=focusable[0],last=focusable.at(-1);
+  if(first&&((e.shiftKey&&document.activeElement===first)||!focusable.includes(document.activeElement))){e.preventDefault();(e.shiftKey?last:first).focus();return;}
+  if(last&&!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();return;}
+ }
+ if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(status==='play'&&s.buildPreview){queued='build:cancel';}else pause();}return;}
+ if(status!=='play')return;
+ if(moves[e.code]){e.preventDefault();keys.add(e.code);return;}
+ if(['KeyE','Space'].includes(e.code)){e.preventDefault();if(!e.repeat&&selected){audioOn();queued=selected.id;}}
+});
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>{keys.clear();touch.clear();if(status==='play')kv.write(s);});
+let gesture=null;const cast=new T.Raycaster();
+const canvas=renderer.domElement;
+canvas.addEventListener('pointerdown',e=>{if(status!=='play')return;if(gesture){if(e.pointerType==='touch'){gesture=null;pause();}return;}worldEl.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);gesture={id:e.pointerId,x:e.clientX,y:e.clientY,drag:false,type:e.pointerType};});
+canvas.addEventListener('pointermove',e=>{
+ if(gesture?.id!==e.pointerId||gesture.type==='mouse'||status!=='play')return;
+ const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;gesture.drag ||= Math.hypot(dx,dy)>10;touch.clear();if(!gesture.drag)return;
+ // Map screen motion to the stable world axes, using camera yaw only.
+ const f=camera.getWorldDirection(new T.Vector3());f.y=0;f.normalize();
+ const right=f.clone().cross(new T.Vector3(0,1,0)).normalize();
+ const dir=right.multiplyScalar(dx).addScaledVector(f,-dy).normalize();
+ if(Math.abs(dir.x)>.32)touch.add(dir.x>0?'right':'left');if(Math.abs(dir.z)>.32)touch.add(dir.z>0?'down':'up');
+});
+function stopPointer(e,act){if(gesture?.id!==e.pointerId)return;const old=gesture;gesture=null;touch.clear();if(!act||old.drag)return;
+ const box=canvas.getBoundingClientRect();cast.setFromCamera(new T.Vector2((e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2),camera);
+ const hit=selected&&interaction.bubble.visible&&cast.intersectObject(interaction.bubble,false)[0];
+ if(!hit||hit.uv.x<.035||hit.uv.x>.965||hit.uv.y<.20||hit.uv.y>.95)return;
+
+ if(status==='play'){audioOn();queued=selected.id;}
+
+}
+canvas.addEventListener('pointerup',e=>stopPointer(e,true));canvas.addEventListener('pointercancel',e=>stopPointer(e,false));canvas.addEventListener('lostpointercapture',e=>stopPointer(e,false));
 const active=d=>touch.has(d)||[...keys].some(x=>moves[x]===d);
-const info=()=>{const vals=Object.values(s.crops);const n=vals.filter(p=>p.phase==='harvested').length;
- if(s.phase==='won')return 'Seed cultures delivered';
- if(n===3&&!s.pump)return 'Restore the irrigation pump';
- if(n===3)return 'Send cultures from the Seed Relay';
- if(s.cell)return 'Connect the battery to the pump';
- if(s.water===0&&!(vals.some(p=>p.phase==='ready'||p.wet>0&&p.phase==='growing')))return s.pump?'Refill at the pump':'Find the solar still';
- if(vals.some(p=>p.phase==='ready'))return 'Harvest glowing plants';
- if(n===2&&s.mode!=='shade')return 'Switch the shade lever';
- if(!s.pump&&vals.some(p=>p.phase==='growing'&&p.wet>0))return 'Recover the battery while plants grow';
- if(n===2)return 'Grow the Starbloom in shade';
- return 'Plant, water, and grow your seeds';
-};
-const current=new T.Vector3(s.x,.08,s.z), target=new T.Vector3(), goal=new T.Vector3(),look=new T.Vector3(), shift=new T.Vector3(7.5,15.2,15);let t0=performance.now(),a=0,yaw=0,lastNotice='',f=0;
+const current=new T.Vector3(s.x,.08,s.z), target=new T.Vector3(), goal=new T.Vector3(),look=new T.Vector3(s.x,1,s.z), shift=new T.Vector3(7.5,15.2,15);let t0=performance.now(),a=0,yaw=0,lastNotice=s.notice,viewZoom=1,lastShip=s.launch.mode,shipCue=-1;
 function draw(dt,now){
- const st=storm(s,cfg);world.fog.color.lerp(new T.Color(st?0xca885e:0xb98068),.06);world.background.copy(world.fog.color);dust.material.opacity=st?.58:.16;dust.position.x=(now*.001*(st?1.4:.19))%4-2;
- if(st&&!reduce){$('wash').style.opacity='.5';}else $('wash').style.opacity='0';
+ supplySign(...nextChore(s));
+ const st=storm(s,cfg);world.fog.color.lerp(new T.Color(st?0xca885e:0xb98068),.06);world.background.copy(world.fog.color);dust.material.opacity=st?.58:.16;dust.position.x=reduce?0:(now*.001*(st?1.4:.19))%4-2;
  target.set(s.x,.11,s.z);current.lerp(target,Math.min(1,dt*15));player.position.copy(current);
  const dx=+active('right')-active('left'),dz=+active('down')-active('up');const moving=dx||dz;
  if(moving){const nxt=Math.atan2(dx,dz)+Math.PI;const diff=Math.atan2(Math.sin(nxt-yaw),Math.cos(nxt-yaw));yaw+=diff*Math.min(1,dt*13);}
  player.rotation.y=yaw;hero.position.y=moving&&!reduce?Math.sin(now*.015)*.038:0;
- goal.set(s.x,1,s.z);look.lerp(goal,Math.min(1,dt*3.3));camera.position.lerp(goal.add(shift),Math.min(1,dt*2.65));camera.lookAt(look);
- plants.forEach(({q,p,dormant})=>{const v=s.crops[q.id];const grown=v.phase==='ready'||v.phase==='harvested';const k=.23+.73*(v.growth/q.ripe);p.scale.lerp(new T.Vector3(k,k,k),.12);p.visible=v.phase!=='empty'&&v.phase!=='harvested';dormant.visible=v.phase==='empty';if(grown&&!reduce)p.rotation.y=.15*Math.sin(now*.0018+q.x);});
- const close=nearby(s,cfg);
- if(f++%3===0){marks.forEach(({q,l})=>{const v=new T.Vector3(q.x,q.id==='relay'?2.15:cfg.plots.includes(q)?1.69:1.73,q.z).project(camera);l.style.left=(v.x*.5+.5)*innerWidth+'px';l.style.top=(.5-v.y*.5)*innerHeight+'px';l.hidden=v.z<0||v.z>1||v.y>.73;l.classList.toggle('hot',q.id===close?.id);});
- $('air').value=s.air;$('airtext').textContent=Math.ceil(s.air)+'%';$('water').textContent=s.water+' / '+(s.pump?cfg.maxUpgradeCapacity:cfg.waterCapacity);
- $('cultures').textContent=Object.values(s.crops).filter(x=>x.phase==='harvested').length+' / 3';$('climate').textContent=s.mode==='sun'?'☀ SUN MODE':'◐ SHADE MODE';$('weather').textContent=st?(inside(s,cfg)?'DUST STORM • SAFE INSIDE':'DUST STORM • HEAD INSIDE'):(s.tick%cfg.storm.period>=cfg.storm.start-80?'DUST STORM APPROACHING':'CLEAR OUTSIDE');$('goal').textContent=info();
- $('interact').hidden=!close||status!=='play';if(close)$('interact').querySelector('span').textContent=description(s,cfg,close);
- if(lastNotice!==s.notice){lastNotice=s.notice;$('notice').textContent=s.notice;}
- }
+ const close=selected=promptIcon(activePrompt(s,cfg));
+ const promptLabel=close?close.label+'. '+close.action+'.':'';
+ if(promptLabel!==spokenPrompt){spokenPrompt=promptLabel;if(close)$('action-accessible').textContent=promptLabel+' '+(close.detail??'');else $('action-accessible').textContent='';}
+ const vicinity=Math.hypot(s.x-freight.px,s.z-freight.pz)<4.5;
+ viewZoom=T.MathUtils.lerp(viewZoom,close?.id&&status==='play'?.76:1,Math.min(1,dt*2.8));
+ cargoFrame=freight.frame(s,now,a/.1,reduce);
+ const launchFocus=!insideModule(s)&&!reduce&&vicinity&&(cargoFrame.t>0&&cargoFrame.t<.28||cargoFrame.t>.82);
+ const interior=!!insideModule(s);
+ if(interior&&!launchFocus)shift.set(5.8,11.8,12.2);else shift.set(7.5,15.2,15);
+ goal.set(launchFocus?s.x*.48+freight.px*.52:s.x,launchFocus?Math.min(5,2+cargoFrame.y*.34):1,launchFocus?s.z*.52+freight.pz*.48:s.z);
+ look.lerp(goal,Math.min(1,dt*3.3));camera.position.lerp(goal.addScaledVector(shift,viewZoom),Math.min(1,dt*(1.4+settings.smooth*.019)));camera.lookAt(look);
+ plants.forEach(({q,parts,nursery,pad})=>{
+  pad.visible=!q.id.startsWith('g2:')||!!s.modules?.g2; if(!pad.visible)return;
+  const idx=phaseIndex(s,q);stageReceipts[q.id]=idx;
+  for(let k=0;k<8;k++){const o=parts[k];o.visible=idx===k+1;
+   if(o.visible&&!reduce){o.rotation.z=Math.sin(now*.002+q.x)*.023;o.rotation.x=Math.cos(now*.0016+q.z)*.018;}}
+ });
+ const head=player.position.clone().add(new T.Vector3(0,1.69,0));
+ const tracked=[head,player.position.clone().add(new T.Vector3(0,1.02,0))];
+ if(close)tracked.push(new T.Vector3(close.x,.64,close.z));
+ campus.update(s,!!s.buildPreview);world.updateMatrixWorld(true);
+ barCutaway(camera,bars,tracked,reduce?1:dt);
+ const rack=racks.find(r=>r.id===s.canSlot);
+ if(rack){carryCan.position.set(rack.x,.66,rack.z);carryCan.rotation.y=.25;}
+ else{carryCan.position.copy(player.localToWorld(new T.Vector3(-.43,.56,.24)));carryCan.rotation.y=yaw;}
+ carriedBattery.visible=s.cell;cachedBattery.visible=!s.cell&&!s.pump;
+ suitLit.material.color.set(s.air<30?0xffa66d:0x9bf2c4);
+ if(lastNotice!==s.notice){lastNotice=s.notice;$('accessible').textContent=s.notice;}
+ interaction.update(selected,camera,renderer,touchDevice);
  renderer.render(world,camera);
 }
-function frame(now){const wall=Math.max(0,(now-t0)/1000),dt=Math.min(.08,wall);t0=now;
- if(status==='play'){a+=Math.min(.38,wall);while(a>=.1){a-=.1;const cmd={dx:+active('right')-active('left'),dz:+active('down')-active('up')};if(queued){cmd.use='nearest';queued=false;beep(!!nearby(s,cfg));} s=game.advance(cmd);if(s.tick%10===0||cmd.use)kv.write(s);if(s.phase==='won'){kv.write(s);dialog('win');a=0;break;}}}
- draw(dt,now);requestAnimationFrame(frame);
+// Release adapter: called from the game's existing frame loop, not a second RAF.
+// Presentation changes only; the simulation stays at the same tick until handoff.
+let orbitLanding=null, orbitLast=null;
+const orbitEase=(a,b,x)=>{const p=Math.max(0,Math.min(1,(x-a)/(b-a)));return p*p*(3-2*p);};
+function orbitPlay(){
+ if(orbitLanding||status!=="title")return;
+ if(reduce||matchMedia("(prefers-reduced-motion: reduce)").matches){orbitLast={reduced:true,frames:0};resume();return;}
+ const root=$("menu-screen"),panel=root.querySelector(".menu-panel");
+ const x=s.x,z=s.z;
+ const near=insideModule(s)?[5.8,11.8,12.2]:[7.5,15.2,15];
+ orbitLanding={t:0,frames:0,root,panel,srcFog:world.fog.far,srcFov:camera.fov,near,x,z};
+ root.dataset.dive="active"; root.style.setProperty("--veil","1"); panel.inert=true;
+ $("accessible").textContent="Descending to the greenhouse. Press Escape to skip.";
 }
-if(new URLSearchParams(location.search).get('test')==='1')window.__gh={read:()=>structuredClone(s),engine:()=>({ticks:game.ticks(),kit:game.engine.kits.some(x=>x.id==='astronaut-greenhouse-rules')}),ready:true};
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-dialog(s.phase==='won'?'win':'intro');requestAnimationFrame(frame);
+function orbitPose(d,p){
+ const {root,near,x,z}=d;
+ const dive=orbitEase(.22,1,p), tilt=orbitEase(.49,1,p);
+ const altitude=near[1]+(94-near[1])*Math.pow(1-dive,2.45);
+ const targetY=1+.9*(1-dive);
+ camera.position.set(x+near[0]*tilt,targetY+altitude,z+1.2+(near[2]-1.2)*tilt);
+ camera.fov=d.srcFov-4*(1-dive);camera.updateProjectionMatrix();
+ look.set(x,targetY,z);camera.lookAt(look);
+ world.fog.far=d.srcFog+35*(1-dive);
+ const zoom=1+7.2*orbitEase(0,.63,p);
+ const planetStart=innerWidth/innerHeight<.95?0:-(innerWidth*.185);
+ root.style.setProperty("--recenter",planetStart*orbitEase(0,.56,p)+"px");
+ root.style.setProperty("--magnify",String(zoom));
+ root.style.setProperty("--veil",String(1-orbitEase(.27,.66,p)));
+ root.style.setProperty("--shade",String(1-orbitEase(0,.22,p)));
+ $("orbit-haze").style.setProperty("--haze",String(.29*orbitEase(.17,.39,p)*(1-orbitEase(.43,.69,p))));
+}
+function orbitFinish(){
+ const d=orbitLanding;if(!d)return;
+ orbitPose(d,1);world.fog.far=d.srcFog;camera.fov=d.srcFov;camera.updateProjectionMatrix();
+ renderer.render(world,camera);
+ orbitLast={frames:d.frames,presentationSeconds:d.t,reduced:false};
+ orbitLanding=null; delete d.root.dataset.dive;d.panel.inert=false;
+ for(const x of ["--recenter","--magnify","--veil","--shade","--haze"])d.root.style.removeProperty(x);
+ $("accessible").textContent="";
+ resume();
+}
+function orbitStep(wall){
+ const d=orbitLanding;if(!d)return false;
+ d.t+=Math.min(.07,wall);d.frames++;
+ const p=Math.min(1,d.t/2.85);
+ orbitPose(d,p);renderer.render(world,camera);
+ if(p>=1)orbitFinish();
+ return true;
+}
+addEventListener("keydown",e=>{if(orbitLanding&&e.code==="Escape"){e.preventDefault();e.stopImmediatePropagation();orbitFinish();}},true);
+
+$("orbit-disc-start").onclick=()=>{audioOn();orbitPlay()};
+$("orbit-disc-start").onclick=()=>{audioOn();orbitPlay()};
+function frame(now){const wall=Math.max(0,(now-t0)/1000),dt=Math.min(.08,wall);t0=now;
+ if(orbitStep(wall)){requestAnimationFrame(frame);return;}
+ if(status==='play'){a+=Math.min(.38,wall);while(a>=.1){a-=.1;const cmd={dx:+active('right')-active('left'),dz:+active('down')-active('up')};if(queued){const target=activePrompt(s,cfg);if(target?.id===queued||queued==='build:cancel'){cmd.use=queued;beep(true);}queued=null;}
+ s=game.advance(cmd);if(s.tick%8===0||cmd.use||s.launch.mode!==lastShip)kv.write(s);
+ if(s.launch.mode!==lastShip){renderer.shadowMap.needsUpdate=true;const result=s.launch.mode;if(result==='away'||result==='returned')playCue(result);lastShip=result;}
+ }}
+ if(status==='play'){if(resumeFrame){renderer.render(world,camera);resumeFrame=false;}else draw(dt,now);}else if(menuDirty){if(status==='pause'||returnMenu==='pause'&&status!=='title')present.draw();else renderer.render(world,camera);menuDirty=false;}
+ requestAnimationFrame(frame);
+}
+if(new URLSearchParams(location.search).get('test')==='1')window.__gh={read:()=>structuredClone(s),engine:()=>({ticks:game.ticks(),kit:game.engine.kits.some(x=>x.id==='astronaut-greenhouse-cargo-rules')}),ready:true,orbit:()=>orbitLanding?{frames:orbitLanding.frames,time:orbitLanding.t,altitude:camera.position.y}:orbitLast,collision:()=>collisionBoxes(s,cfg),reachable:(x,z,q)=>reachable({...s,x,z},q,cfg),camera:()=>({at:camera.position.toArray(),rotation:camera.quaternion.toArray()}),pauseProof:()=>present.proof(),saveFault:()=>saveFault,stage:()=>status,panels:()=>({count:Number(interaction.bubble.visible),hud:document.querySelectorAll('header,#hud,#tags,#hint,#touch,#modal,#wash').length}),prompt:()=>selected?{id:selected.id,action:selected.action}:null,models:()=>({...stageReceipts}),freight:()=>cargoFrame,carry:()=>s.canSlot,screen(id){if(selected?.id!==id||!interaction.bubble.visible)return null;const p=interaction.bubble.getWorldPosition(new T.Vector3()).project(camera);return {x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2};}};
+addEventListener('resize',()=>{menuDirty=true;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+campus.update(s,false);
+draw(0,0);
+const pauseTap=document.createElement('button');pauseTap.id='pause-touch';pauseTap.setAttribute('aria-label','Pause game');pauseTap.textContent='Ⅱ';pauseTap.onclick=pause;document.body.append(pauseTap);
+dialog('title');requestAnimationFrame(frame);

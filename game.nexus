@@ -1,5 +1,21 @@
 {
-  "schemaVersion":1,"id":"astronaut-greenhouse","version":"0.1.0","startScene":"greenhouse.nexus","scenes":["greenhouse.nexus"],
-  "inputActions":["move","interact","pause","restart"],"requiredCapabilities":["runtime:tick","runtime:kit","render:webgl"],
-  "saveNamespace":"astronaut-greenhouse-v1"
+  "schemaVersion": 1,
+  "id": "astronaut-greenhouse",
+  "version": "0.0.1-pre",
+  "startScene": "greenhouse.nexus",
+  "scenes": [
+    "greenhouse.nexus"
+  ],
+  "inputActions": [
+    "move",
+    "interact",
+    "pause",
+    "restart"
+  ],
+  "requiredCapabilities": [
+    "runtime:tick",
+    "runtime:kit",
+    "render:webgl"
+  ],
+  "saveNamespace": "astronaut-greenhouse-v1"
 }

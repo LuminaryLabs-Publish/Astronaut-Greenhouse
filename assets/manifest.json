@@ -66,5 +66,33 @@
       "Green origami leaf.002",
       "Fresh star flower"
     ]
+  },
+  {
+    "id": "mature-bean",
+    "path": "assets/mature-bean.glb",
+    "sha256": "804a6fba1dc174374104f7056b8ae299ff041fbb203bddffa2f9bccc95d9d57c",
+    "bytes": 1573364,
+    "original_source": "Crop-Stage-Source.blend"
+  },
+  {
+    "id": "mature-bloom",
+    "path": "assets/mature-bloom.glb",
+    "sha256": "255895792c8fc9bf552782825ccf6c983b9a6d9b96a6776c935207e4c5662823",
+    "bytes": 1163512,
+    "original_source": "Crop-Stage-Source.blend"
+  },
+  {
+    "id": "mature-pepper",
+    "path": "assets/mature-pepper.glb",
+    "sha256": "d1f3e0f246fc76048b859bdbee4cbba1ddd815355f4c061e7816cd3ef43aa9d8",
+    "bytes": 1005700,
+    "original_source": "Crop-Stage-Source.blend"
+  },
+  {
+    "id": "nursery-freighter",
+    "path": "assets/nursery-freighter.glb",
+    "sha256": "3e733a6818e0f1781487bc0a3cb77e9ec420faa65c1b7682a5c96d79cef6aca0",
+    "bytes": 241832,
+    "original_source": "Nursery-Freighter.blend"
   }
 ]

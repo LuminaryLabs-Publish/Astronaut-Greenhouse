@@ -3,7 +3,8 @@ const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 export function initialize(c){
  return {schema:SCHEMA,tick:0,x:c.spawn.x,z:c.spawn.z,air:c.oxygen,water:0,cell:false,pump:false,mode:'sun',rescues:0,phase:'play',crops:Object.fromEntries(c.plots.map(p=>[p.id,{phase:'empty',growth:0,wet:0}])),notice:'Collect water at the Solar Still.'};
 }
-export const inside=(s,c)=>s.x>=c.shelter.minX&&s.x<=c.shelter.maxX&&s.z>=c.shelter.minZ&&s.z<=c.shelter.maxZ;
+const inZone=(s,q)=>!!q&&s.x>=q.minX&&s.x<=q.maxX&&s.z>=q.minZ&&s.z<=q.maxZ;
+export const inside=(s,c)=>inZone(s,c.shelter)||inZone(s,c.refuge);
 export function storm(s,c){const d=s.tick%c.storm.period;return d>=c.storm.start&&d<c.storm.end;}
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function description(s,c,q){
