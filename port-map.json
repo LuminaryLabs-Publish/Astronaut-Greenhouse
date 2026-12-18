@@ -1,0 +1,6 @@
+{
+ "source":"greenhouse.nexus","shared":["object IDs","authored positions in metres","fixed 10Hz tick","watering rules","growth and shade","storm and oxygen","pump upgrade","harvest and relay win"],
+ "nexus":{"runtime":"src/nexus.mjs","rules":"src/rules.mjs","presentation":"src/main.mjs","save":"local device browser storage"},
+ "roblox":{"runtime":"roblox/Server.lua","rules":"roblox/Rules.lua","presentation":"roblox/Client.lua","generatedData":"roblox/Constants.lua","worldScaleStudsPerMetre":3,"axisMap":"+X/+Z preserved","save":"session only","visualFallback":"native primitives; GLBs optional"},
+ "sideEffects":{"publishing":false,"uploads":false,"purchase":false,"project_changes":false}
+}

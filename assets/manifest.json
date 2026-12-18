@@ -1,0 +1,70 @@
+[
+  {
+    "id": "astronaut",
+    "sha256": "2597174e1a8fc61093c3c56121ceabeda694d56bc2d06fef7ea198ca8285090c",
+    "original_source": "Shot-01.blend",
+    "source_sha256": "aa994c2dc566ac1d67b0f050bb703927a7758e916bfd2c5c684f48764d743ed5",
+    "source_objects": [
+      "Teal pressure suit",
+      "Folded cream suit panel",
+      "Orange backpack",
+      "Suit gauge",
+      "Folded lunar helmet",
+      "Tinted navy visor",
+      "Glassy cyan eye",
+      "Glassy cyan eye.001",
+      "Helmet antenna",
+      "Antenna top",
+      "Upper boot stem",
+      "Lower boot stem",
+      "Moon boot",
+      "Upper sleeve",
+      "Lower sleeve",
+      "Mitten",
+      "Upper boot stem.001",
+      "Lower boot stem.001",
+      "Moon boot.001",
+      "Upper sleeve.001",
+      "Lower sleeve.001",
+      "Mitten.001"
+    ]
+  },
+  {
+    "id": "solar-still",
+    "sha256": "5049a694feaeff3a024e5d5ec4306dfc8555f50cbe6916e48d903f8e74895574",
+    "original_source": "Shot-02.blend",
+    "source_sha256": "c58fdda4071886fce21f209b375bd724c2a58f9b1479121e53d36c7fb9ecb076",
+    "source_objects": [
+      "Solar still leg",
+      "Solar still leg.001",
+      "Solar still top",
+      "Condensing glass",
+      "Brass drip nozzle",
+      "Nozzle light"
+    ]
+  },
+  {
+    "id": "planter",
+    "sha256": "c831dca56d4ea8efe1d3870c8c80055e647a004c696dba3bc04f7599375dfdc6",
+    "original_source": "Shot-04.blend",
+    "source_sha256": "3b3ddf5f53887f799cb55373e9b8fdcb2e98d1adea5e06c5c479c9838de0f43d",
+    "source_objects": [
+      "Seedling planter",
+      "Planter rim",
+      "Cracked nursery soil"
+    ]
+  },
+  {
+    "id": "sprout",
+    "sha256": "ea994ffa9185236f6e5e69dcc067e856e6df663b225c33b170c3396c877d491c",
+    "original_source": "Shot-04.blend",
+    "source_sha256": "3b3ddf5f53887f799cb55373e9b8fdcb2e98d1adea5e06c5c479c9838de0f43d",
+    "source_objects": [
+      "Paper stem",
+      "Green origami leaf",
+      "Green origami leaf.001",
+      "Green origami leaf.002",
+      "Fresh star flower"
+    ]
+  }
+]

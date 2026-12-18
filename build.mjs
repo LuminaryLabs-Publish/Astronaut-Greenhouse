@@ -1,0 +1,16 @@
+import {createRequire} from 'node:module';
+import {mkdir,copyFile,writeFile,readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+const deps=process.env.GREENHOUSE_DEPS?resolve(process.env.GREENHOUSE_DEPS):resolve('node_modules');
+const req=createRequire(resolve(deps,'../package.json'));
+const es=req('esbuild');
+await mkdir('dist',{recursive:true});await mkdir('vendor',{recursive:true});
+const enginePackage=JSON.parse(await readFile(resolve(deps,'nexusengine/package.json'),'utf8'));
+const pkg=JSON.parse(await readFile('package.json','utf8'));
+if(enginePackage.version!=='0.0.4')throw Error('Unexpected NexusEngine version: '+enginePackage.version);
+const result=await es.build({entryPoints:['src/main.mjs'],nodePaths:[deps],bundle:true,platform:'browser',target:'es2022',format:'esm',minify:true,metafile:true,outfile:'dist/game.mjs',legalComments:'eof'});
+const included=Object.keys(result.metafile.inputs);if(!included.some(p=>p.endsWith('nexusengine/src/engine.js')))throw Error('Nexus Engine missing from bundle');
+const engineEntry=resolve(deps,'nexusengine/src/engine.js');await writeFile('dist/engine-proof.json',JSON.stringify({version:enginePackage.version,revision:pkg.dependencies.nexusengine.split('#')[1],entrySha256:createHash('sha256').update(await readFile(engineEntry)).digest('hex'),engineModules:included.filter(p=>p.includes('nexusengine/')).length},null,2));
+await copyFile(resolve(deps,'nexusengine/LICENSE'),'vendor/NexusEngine-LICENSE.txt');
+await copyFile(resolve(deps,'three/LICENSE'),'vendor/Three-LICENSE.txt');

@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#152520"><title>Astronaut Greenhouse</title><link rel="stylesheet" href="style.css"></head><body>
+<div id="world" aria-label="3D view of the Martian greenhouse"></div>
+<main aria-label="Astronaut Greenhouse">
+<header><div class="brand"><i></i><div><small>MARS • NURSERY 01</small><strong>Astronaut Greenhouse</strong></div></div><button id="pause" aria-label="Pause game">Ⅱ</button></header>
+<section id="hud"><div class="meter"><span>OXYGEN</span><meter id="air" max="100" value="100"></meter><b id="airtext">100%</b></div><div class="metric"><span>WATER</span><b id="water">0 / 3</b></div><div class="metric"><span>CULTURES</span><b id="cultures">0 / 3</b></div></section>
+<section id="quest"><small>YOUR MISSION</small><h2 id="goal">Find the solar still</h2><p id="climate">☀ SUN MODE</p><p id="weather">CLEAR OUTSIDE</p></section>
+<div id="tags" aria-hidden="true"></div>
+<aside id="hint"><div id="notice" role="status"></div><button id="interact" hidden><kbd>E</kbd> <span></span></button><p id="help">WASD or arrows to move · E to interact</p></aside>
+<div id="touch" aria-label="Touch movement"><button data-move="up" aria-label="Move north">↑</button><div><button data-move="left" aria-label="Move west">←</button><button data-move="down" aria-label="Move south">↓</button><button data-move="right" aria-label="Move east">→</button></div></div>
+<div id="wash"></div>
+<section id="modal" role="dialog" aria-modal="true" aria-labelledby="title"><div><small id="eyebrow">LUMINARY LABS • MARS 01</small><h1 id="title">Astronaut<br>Greenhouse</h1><p id="summary">One last drop brought a plant back to life. Now rescue three seed cultures and send them to the next greenhouse.</p><button id="start">Begin rescue</button><button id="newgame" hidden>New rescue</button><p class="key">WASD / arrows to move · E to interact</p></div></section>
+</main><script type="module" src="dist/game.mjs"></script></body></html>

@@ -1,0 +1,5 @@
+{"type":"objective","id":"AG-001","intent":"A complete small Mars greenhouse rescue built on NexusEngine, with canonical gameplay data that can be ported independently."}
+{"type":"state","id":"AG-P01","current":"0.1.0 browser build: water, battery/pump, sun/shade, three crops, relay, win and replay.","verification":"Desktop browser mission and resume/replay passed; mobile-emulated touch and standalone offline playback checked."}
+{"type":"architecture","id":"AG-D01","rule":"Keep stable IDs, world metres and the 10 Hz simulation contract in greenhouse.nexus. Keep player data, platform adapters, and presentation separate from authoritative rules."}
+{"type":"delivery","id":"AG-D02","rule":"Deploy only browser runtime resources; single .github/workflows/deploy.yml on main. Keep development evidence and external platform source out of the Pages artifact."}
+{"type":"next","id":"AG-N01","status":"design-only","intent":"Preserve the current verified build while evaluating the next Mars world, spatial interaction and survival expansion. No unapproved expansion changes."}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion":1,"id":"mars-nursery","tickHz":10,"units":"meter","axes":"+x east,+y up,+z south",
+  "bounds":[-14,14,-12,13],"spawn":{"x":0,"z":5},"shelter":{"minX":-5,"maxX":5,"minZ":-6,"maxZ":6},
+  "speed":4.4,"reach":1.9,"oxygen":100,"airUse":0.74,"stormAirUse":1.72,"airRecovery":4,
+  "waterCapacity":3,"maxUpgradeCapacity":5,"storm":{"period":660,"start":475,"end":600},
+  "stations":[
+    {"id":"still","x":-9.2,"z":3.9,"label":"Solar Still","job":"Collect 3 water","radius":1.2},
+    {"id":"cell","x":8.8,"z":1.1,"label":"Battery Cache","job":"Retrieve a power cell","radius":0.85},
+    {"id":"pump","x":2.75,"z":4.1,"label":"Irrigation Pump","job":"Restore with a cell","radius":1},
+    {"id":"climate","x":0,"z":-4.45,"label":"Shade Lever","job":"Switch Sun / Shade","radius":0.7},
+    {"id":"relay","x":9.2,"z":-5.6,"label":"Seed Relay","job":"Send the three seed cultures","radius":1.05}
+  ],
+  "plots":[
+    {"id":"bean","x":-3.1,"z":-2.05,"label":"Mossbean","color":"#83df9d","seed":"supplied","mode":"sun","ripe":115,"water":139},
+    {"id":"pepper","x":0,"z":-2.05,"label":"Sunpepper","color":"#ffaf63","seed":"supplied","mode":"sun","ripe":165,"water":191},
+    {"id":"bloom","x":3.1,"z":-2.05,"label":"Starbloom","color":"#e8a6ff","seed":"supplied","mode":"shade","ripe":135,"water":158}
+  ]
+}

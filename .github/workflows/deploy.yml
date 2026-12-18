@@ -1,0 +1,36 @@
+name: Deploy Astronaut Greenhouse to Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: astronaut-greenhouse-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Stage only the public browser game
+        run: |
+          mkdir -p _site/dist _site/assets _site/vendor
+          cp index.html style.css game.nexus greenhouse.nexus _site/
+          cp assets/*.glb _site/assets/
+          cp vendor/*-LICENSE.txt _site/vendor/
+          gzip -dc public-build/game.mjs.gz > _site/dist/game.mjs
+          sha256sum -c public-build/game.sha256
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
